@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.skillleaderboard.www/skill-leaderboard",
+  "title": "Skill Leaderboard",
+  "description": "Search agent skills, GitHub file links, repository rankings and star changes. No API key needed.",
+  "version": "1.2.0",
+  "websiteUrl": "https://www.skillleaderboard.com/developers",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.skillleaderboard.com/mcp"
+    }
+  ],
+  "icons": [
+    {
+      "src": "https://www.skillleaderboard.com/favicon-96x96.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "96x96"
+      ]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/belgrademilos/skill-leaderboard-mcp",
+    "source": "github",
+    "id": "1506200803"
+  }
+}

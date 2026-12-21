@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client as LegacyClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { createHttpHandler, VERSION, type Catalog, type SearchParams } from "../src/server.ts";
+import { publicCatalog } from "../src/api.ts";
+
+const url = "https://www.skillleaderboard.com/mcp";
+const names = ["search_repositories", "search_skills"];
+const identity = { name: "test", version: "1.0.0" };
+const sample = async ({ q, limit, offset }: SearchParams) => ({
+  snapshotDate: "2026-01-01", total: 1, limit, offset, data: [{ q }],
+});
+const catalog: Catalog = { search_repositories: sample, search_skills: sample };
+const handle = createHttpHandler(catalog);
+
+function post(method: string, params: object = {}, headers: Record<string, string> = {}) {
+  return new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+}
+
+test("release and Registry metadata match the server", () => {
+  const manifest = JSON.parse(readFileSync("server.json", "utf8"));
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.equal(pkg.version, VERSION);
+  assert.equal(manifest.version, VERSION);
+  assert.equal(manifest.name, "com.skillleaderboard.www/skill-leaderboard");
+  assert.deepEqual(manifest.remotes, [{ type: "streamable-http", url }]);
+  assert.equal(pkg.repository.url, "git+" + manifest.repository.url + ".git");
+});
+
+test("initialize is stateless and tool calls return a JSON page", async () => {
+  const res = await handle(post("initialize", {
+    protocolVersion: "2025-06-18", capabilities: {}, clientInfo: identity,
+  }));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("mcp-session-id"), null);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.equal((await res.json()).result.serverInfo.version, VERSION);
+  const list = await (await handle(post("tools/list"))).json();
+  assert.deepEqual(list.result.tools.map((tool: { name: string }) => tool.name), names);
+  for (const name of names) {
+    const call = await handle(post("tools/call", { name, arguments: { q: "  design  " } }));
+    const result = (await call.json()).result;
+    assert.deepEqual(JSON.parse(result.content[0].text), await sample({ q: "design", limit: 25, offset: 0 }));
+  }
+});
+
+test("server/discover works without a legacy handshake", async () => {
+  const client = new Client(identity, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+  const methods: (string | null)[] = [];
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    fetch: async (target, init) => {
+      const request = new Request(target, init);
+      methods.push(request.headers.get("mcp-method"));
+      return handle(request);
+    },
+  });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerVersion()?.version, VERSION);
+    const { tools } = await client.listTools();
+    assert.deepEqual(methods, ["server/discover", "tools/list"]);
+    assert.deepEqual(tools.map(t => t.name), names);
+    assert.ok(tools.every(t => t.annotations?.readOnlyHint && t.annotations.destructiveHint === false));
+    for (const name of names) {
+      const result = await client.callTool({ name, arguments: { limit: 3, offset: 2 } });
+      assert.ok(!result.isError);
+      const first = result.content[0];
+      assert.equal(first.type, "text");
+      assert.deepEqual(JSON.parse(first.text), await sample({ q: "", limit: 3, offset: 2 }));
+    }
+  } finally {
+    await client.close();
+  }
+});
+
+test("rejects bad origins, non-JSON, oversized and out-of-range input", async () => {
+  assert.equal((await handle(new Request(url))).status, 405);
+  for (const origin of ["null", "https://example.com", "https://www.skillleaderboard.com.example.org"]) {
+    assert.equal((await handle(post("tools/list", {}, { origin }))).status, 403);
+  }
+  assert.equal((await handle(post("tools/list", {}, { origin: new URL(url).origin }))).status, 200);
+  assert.equal((await handle(post("tools/list", {}, { "content-type": "text/plain" }))).status, 415);
+  assert.equal((await handle(post("tools/list", { extra: "x".repeat(17000) }))).status, 413);
+  for (const args of [{ limit: 0 }, { limit: 101 }, { offset: 10001 }, { q: "a".repeat(201) }]) {
+    const response = await handle(post("tools/call", { name: names[0], arguments: args }));
+    assert.equal((await response.json()).result.isError, true);
+  }
+});
+
+test("backend failures return a generic tool error", async () => {
+  const broken = createHttpHandler({ ...catalog, search_skills: async () => { throw Error("internal details"); } });
+  const result = (await (await broken(post("tools/call", { name: names[1], arguments: {} }))).json()).result;
+  assert.equal(result.isError, true);
+  assert.doesNotMatch(result.content[0].text, /internal details/);
+});
+
+test("public adapter encodes the query and restricts the destination", async t => {
+  const params = { q: "x&limit=99", limit: 1, offset: 2 };
+  const page = await sample(params);
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (target: URL, init: RequestInit) => {
+    calls.push(target.href);
+    assert.equal(init.redirect, "error");
+    assert.equal(init.credentials, "omit");
+    return Response.json(page);
+  });
+  assert.deepEqual(await publicCatalog.search_skills(params), page);
+  assert.deepEqual(await publicCatalog.search_repositories(params), page);
+  assert.deepEqual(calls, ["skills", "repositories"].map(resource =>
+    "https://www.skillleaderboard.com/api/v1/" + resource + "?q=x%26limit%3D99&limit=1&offset=2"));
+});
+
+test("local stdio client lists the same two tools offline", async () => {
+  const client = new LegacyClient(identity);
+  const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", "tsx", "src/stdio.ts"] });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerVersion()?.version, VERSION);
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), names);
+  } finally {
+    await client.close();
+  }
+});
