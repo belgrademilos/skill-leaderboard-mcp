@@ -33,9 +33,14 @@ Both accept the same optional arguments.
 
 | Argument | Meaning |
 | --- | --- |
-| `q` | Case-insensitive substring, up to 200 characters. Omit to browse. |
+| `q` | Case-insensitive substring, up to 200 characters. Spaces, hyphens and underscores are equivalent. Omit to browse. |
+| `format` | Use `compact` for previews or `full` (the default) for all fields. |
 | `limit` | Page size from 1 to 100. Defaults to 25. |
 | `offset` | Number of matches to skip, from 0 to 10,000. Defaults to 0. |
+
+For a small preview, use `{"q":"code review","format":"compact","limit":5}`. Skill results keep the repository, name and GitHub URL. Repository previews include the repository, leaderboard rank, category, stars, seven-day gain, description and supported agents.
+
+Skill searches prioritize exact names, partial names, then repository and path matches. Within each group, higher-ranked repositories come first and results rotate between repositories. An empty query browses in repository and path order. For compatibility the same page is available as structured content and JSON text. Read either representation once.
 
 For example, call `search_skills` with `{"q":"accessibility","limit":3}`. The result is a JSON page with `snapshotDate`, `total`, `limit`, `offset` and `data`. The server returns links and metadata. It never downloads, installs or executes skill files.
 

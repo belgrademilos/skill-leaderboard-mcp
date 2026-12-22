@@ -11,7 +11,7 @@ const url = "https://www.skillleaderboard.com/mcp";
 const names = ["search_repositories", "search_skills"];
 const identity = { name: "test", version: "1.0.0" };
 const sample = async ({ q, limit, offset }: SearchParams) => ({
-  snapshotDate: "2026-01-01", total: 1, limit, offset, data: [{ q }],
+  snapshotDate: "2026-01-01", total: 1, limit, offset, data: [{ repo: "one/repo", q }],
 });
 const catalog: Catalog = { search_repositories: sample, search_skills: sample };
 const handle = createHttpHandler(catalog);
@@ -73,6 +73,7 @@ test("server/discover works without a legacy handshake", async () => {
       assert.ok(!result.isError);
       const first = result.content[0];
       assert.equal(first.type, "text");
+      assert.deepEqual(result.structuredContent, JSON.parse(first.text));
       assert.deepEqual(JSON.parse(first.text), await sample({ q: "", limit: 3, offset: 2 }));
     }
   } finally {
@@ -126,5 +127,27 @@ test("local stdio client lists the same two tools offline", async () => {
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), names);
   } finally {
     await client.close();
+  }
+});
+
+test("compact pages preserve totals and links, and omit unrelated metadata", async () => {
+  const row = { repo: "org/skills", name: "pdf", rank: 1, category: "Tools", stars: 20,
+    stars7d: 2, description: "Read PDFs", compatibleAgents: ["Codex"], path: "pdf/SKILL.md",
+    url: "https://github.com/org/skills/blob/HEAD/pdf/SKILL.md", summary: "Long summary" };
+  const search = async (params: SearchParams) => ({ ...await sample(params), data: [row] });
+  const handler = createHttpHandler({ search_repositories: search, search_skills: search });
+  const list = await (await handler(post("tools/list"))).json();
+  assert.ok(list.result.tools.every((tool: { outputSchema?: object }) => tool.outputSchema));
+  for (const name of names) {
+    const args = { format: "compact", limit: 5 };
+    const { result } = await (await handler(post("tools/call", { name, arguments: args }))).json();
+    const page = JSON.parse(result.content[0].text);
+    assert.deepEqual(page, result.structuredContent);
+    assert.equal(page.limit, 5);
+    assert.equal(page.total, 1);
+    assert.deepEqual(Object.keys(page.data[0]), name === "search_skills" ? ["repo", "name", "url"]
+      : ["repo", "rank", "category", "stars", "stars7d", "description", "compatibleAgents"]);
+    const invalid = await (await handler(post("tools/call", { name, arguments: { format: "invalid" } }))).json();
+    assert.equal(invalid.result.isError, true);
   }
 });

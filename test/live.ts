@@ -15,6 +15,7 @@ test("local stdio searches the live public API", async () => {
       const first = result.content[0];
       assert.equal(first.type, "text");
       const page = JSON.parse(first.text);
+      assert.deepEqual(result.structuredContent, page);
       assert.equal(page.data.length, 1);
       assert.ok(page.total && page.snapshotDate && page.data[0].repo);
       if (name === "search_skills") {
