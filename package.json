@@ -1,6 +1,6 @@
 {
   "name": "@belgrademilos/skill-leaderboard-mcp",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Read-only Model Context Protocol server for Skill Leaderboard repositories and agent skills.",
   "type": "module",
   "private": true,

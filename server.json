@@ -3,7 +3,7 @@
   "name": "com.skillleaderboard.www/skill-leaderboard",
   "title": "Skill Leaderboard",
   "description": "Search agent skills, GitHub file links, repository rankings and star changes. No API key needed.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "websiteUrl": "https://www.skillleaderboard.com/developers",
   "remotes": [
     {

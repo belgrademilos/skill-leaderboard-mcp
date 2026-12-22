@@ -7,23 +7,32 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-export const VERSION = "1.3.0";
+export const VERSION = "1.4.0";
 const site = "https://www.skillleaderboard.com";
 const limits = { maxRequestBodySize: 16_384 };
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   q: z.string().max(200).optional().describe("Search terms such as 'code review'. Spaces, hyphens and underscores match alike. Omit to browse."),
+  repo: z.string().trim().min(1).max(200).optional().describe("Exact owner/repository."),
+  category: z.string().trim().min(1).max(100).optional().describe("Primary or secondary category, e.g. Code Quality."),
+  agent: z.string().trim().min(1).max(80).optional().describe("Supported agent, e.g. Codex."),
+  sort: z.enum(["trending", "stars7d"]).optional().describe("Order by repository weekly growth rate or net stars gained."),
   format: z.enum(["full", "compact"]).default("full").describe("Use compact with limit 5 for a concise preview. Full preserves all metadata."),
   limit: z.number().int().min(1).max(100).default(25).describe("Results per page. Use a small limit for previews."),
   offset: z.number().int().min(0).max(10000).default(0).describe("Number of matching results to skip."),
 });
 
+const skillSchema = inputSchema.extend({
+  details: z.boolean().optional().describe("Also search published descriptions and show available summaries, token counts and repository metrics."),
+  maxTokens: z.number().int().min(1).max(524288).optional().describe("Only skills with a known SKILL.md token count at or below this limit."),
+});
+
 const tools = {
-  search_repositories: "Find agent skill repositories by name, description or category. Returns leaderboard rank, stars, recent changes and compatible agents in rank order.",
-  search_skills: "Find individual agent skills by name, repository or file path. Exact skill names rank first. Returns the repository, skill name, path and upstream GitHub URL, without file contents.",
+  search_repositories: "Find agent skill repositories by name, description or category. Returns leaderboard rank, stars, recent changes and compatible agents in rank order by default.",
+  search_skills: "Find individual agent skills by name, repository or file path. Exact skill names rank first by default. Returns the repository, skill name, path and upstream GitHub URL, without file contents.",
 };
 
-export type SearchParams = { q: string; limit: number; offset: number };
+export type SearchParams = Omit<z.infer<typeof skillSchema>, "format" | "q"> & { q: string };
 export type SearchPage = {
   snapshotDate: string;
   total: number;
@@ -41,12 +50,13 @@ const outputSchema = z.object({
   data: z.array(z.looseObject({ repo: z.string() })),
 });
 
-function compact(name: keyof Catalog, page: SearchPage) {
+function compact(name: keyof Catalog, page: SearchPage, params: SearchParams) {
   const data = page.data.map(row => {
-    const { repo, rank, category, stars, stars7d, description, compatibleAgents, name: skill, url } = row as Record<string, unknown>;
+    const { repo, rank, category, stars, stars7d, delta7dPct, description, compatibleAgents, name: skill, url, tokenCount } = row as Record<string, unknown>;
     return name === "search_repositories"
-      ? { repo, rank, category, stars, stars7d, description, compatibleAgents }
-      : { repo, name: skill, url };
+      ? { repo, rank, category, stars, stars7d, description, compatibleAgents, ...(params.sort === "trending" && { delta7dPct }) }
+      : { repo, name: skill, url, tokenCount, ...(params.details && { description }),
+          ...((params.details || params.sort) && { stars7d, delta7dPct }) };
   });
   return { ...page, data };
 }
@@ -62,13 +72,14 @@ export function createServer(catalog: Catalog) {
   for (const name of Object.keys(tools) as (keyof typeof tools)[]) {
     server.registerTool(name, {
       description: tools[name],
-      inputSchema,
+      inputSchema: name === "search_skills" ? skillSchema : inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    }, async ({ q, limit, offset, format }) => {
+    }, async ({ q, format, ...options }) => {
       try {
-        const page = await catalog[name]({ q: q?.trim() ?? "", limit, offset });
-        const result = format === "compact" ? compact(name, page) : page;
+        const params = { ...options, q: q?.trim() ?? "" };
+        const page = await catalog[name](params);
+        const result = format === "compact" ? compact(name, page, params) : page;
         return { structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
       } catch {
         return {
