@@ -151,3 +151,29 @@ test("compact pages preserve totals and links, and omit unrelated metadata", asy
     assert.equal(invalid.result.isError, true);
   }
 });
+
+test("discovery filters reach both adapters and reject unsupported values", async t => {
+  const filters = { agent: "Codex", repo: "org/skills", category: "Code Quality", sort: "trending" as const };
+  const args = { ...filters, maxTokens: 2000, details: true, format: "compact" };
+  const search = async (params: SearchParams) => ({
+    ...await sample(params), data: [{ repo: "org/skills", name: "review", url: "https://github.com/org/skills",
+      description: "Review code", tokenCount: 631, delta7dPct: 23, stars7d: 12 }],
+  });
+  const handler = createHttpHandler({ search_skills: search, search_repositories: search });
+  const result = await (await handler(post("tools/call", { name: "search_skills", arguments: args }))).json();
+  assert.equal(result.result.structuredContent.data[0].tokenCount, 631);
+  assert.equal(result.result.structuredContent.data[0].description, "Review code");
+  for (const invalid of [{ sort: "unknown" }, { agent: "  " }, { maxTokens: 0 }, { maxTokens: 524289 }, { details: "true" }]) {
+    const response = await handler(post("tools/call", { name: "search_skills", arguments: invalid }));
+    assert.equal((await response.json()).result.isError, true);
+  }
+  const invalid = await handler(post("tools/call", { name: "search_repositories", arguments: args }));
+  assert.equal((await invalid.json()).result.isError, true);
+  const params = { ...filters, q: "code review", limit: 5, offset: 1, maxTokens: 2000, details: true };
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    assert.equal(url.origin, "https://www.skillleaderboard.com");
+    assert.deepEqual(Object.fromEntries(url.searchParams), Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])));
+    return Response.json(await search(params));
+  });
+  await publicCatalog.search_skills(params);
+});

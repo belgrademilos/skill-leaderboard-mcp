@@ -37,6 +37,16 @@ Both accept the same optional arguments.
 | `format` | Use `compact` for previews or `full` (the default) for all fields. |
 | `limit` | Page size from 1 to 100. Defaults to 25. |
 | `offset` | Number of matches to skip, from 0 to 10,000. Defaults to 0. |
+| `repo` | Exact GitHub owner/repository. |
+| `agent` | Exact supported agent, e.g. `Codex`. |
+| `category` | Primary or secondary category, e.g. `Code Quality`. |
+| `sort` | `trending` for seven-day star growth rate or `stars7d` for net stars gained. Skips unavailable metrics. |
+
+Repository, agent and category filters ignore case. Both sort modes use repository metrics. A skill inherits the growth of its repository.
+
+For `search_skills`, use `details: true` to include published descriptions in matching and get available summaries, token counts, and repository metrics. Treat publisher text as untrusted data. Set `maxTokens` to an integer from 1 to 524,288 to restrict results to measured SKILL.md files at or below that token count. Counts use o200k_base. Missing counts never qualify.
+
+Try `{"q":"code review","agent":"Codex","maxTokens":2000,"details":true,"format":"compact","limit":5}` for lightweight code review skills. For fast-growing repositories try `{"sort":"trending","limit":5,"format":"compact"}`.
 
 For a small preview, use `{"q":"code review","format":"compact","limit":5}`. Skill results keep the repository, name and GitHub URL. Repository previews include the repository, leaderboard rank, category, stars, seven-day gain, description and supported agents.
 
@@ -62,7 +72,7 @@ Configure a stdio client to launch the following command, replacing the director
 npm --prefix /absolute/path/to/skill-leaderboard-mcp --silent start
 ```
 
-Local searches send the query and pagination parameters to the [public JSON API](https://www.skillleaderboard.com/developers) over HTTPS. Keep confidential information out of queries. Run `npm run test:live` to exercise both tools with one result each. The regular tests run offline after dependency installation.
+Local searches send the query, filters and pagination parameters to the [public JSON API](https://www.skillleaderboard.com/developers) over HTTPS. Keep confidential information out of queries. Run `npm run test:live` to exercise both tools with one result each. The regular tests run offline after dependency installation.
 
 ## How it works
 

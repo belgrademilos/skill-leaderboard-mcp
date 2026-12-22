@@ -9,13 +9,18 @@ const page = z.object({
   data: z.array(z.unknown()),
 });
 
-// Only the three public search parameters go over the wire. Tool input cannot
+// Only the declared public search parameters go over the wire. Tool input cannot
 // choose the host, request path, headers, or redirect target.
-async function read(resource: "repositories" | "skills", { q, limit, offset }: SearchParams) {
+async function read(resource: "repositories" | "skills", params: SearchParams) {
+  const { q, limit, offset } = params;
   const url = new URL("https://www.skillleaderboard.com/api/v1/" + resource);
   if (q) url.searchParams.set("q", q);
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("offset", String(offset));
+  for (const key of ["repo", "category", "agent", "sort", "details", "maxTokens"] as const) {
+    const value = params[key];
+    if (value !== undefined) url.searchParams.set(key, String(value));
+  }
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
     redirect: "error",
