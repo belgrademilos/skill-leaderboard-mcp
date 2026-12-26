@@ -7,7 +7,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-export const VERSION = "1.5.0";
+export const VERSION = "1.5.1";
 const site = "https://www.skillleaderboard.com";
 const limits = { maxRequestBodySize: 16_384 };
 
@@ -46,10 +46,13 @@ const format = z.enum(["full", "compact"]).describe("Use compact for a shorter r
 export const discoverySchemas = {
   recommend_skills: z.strictObject({
     task: z.string().trim().min(1).max(300).describe("Describe the task without sensitive information"),
-    agent, format: format.default("full"), limit: z.number().int().min(1).max(10).default(5),
+    agent, format: format.default("full"),
+    limit: z.number().int().min(1).max(10).default(5)
+      .describe("Maximum number of skills to recommend, from 1 to 10. Defaults to 5."),
   }),
   compare_skills: z.strictObject({
-    ids: z.array(id).min(2).max(5).refine(ids => new Set(ids).size === ids.length, "Use distinct skill IDs"),
+    ids: z.array(id).min(2).max(5).refine(ids => new Set(ids).size === ids.length, "Use distinct skill IDs")
+      .describe("Two to five distinct skill IDs from search_skills or recommend_skills, in the order to compare them."),
     agent, format: format.optional(),
   }),
   get_skill: z.strictObject({ id, agent }),

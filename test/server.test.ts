@@ -44,6 +44,19 @@ test("release and Registry metadata match the server", () => {
   assert.equal(pkg.repository.url, "git+" + manifest.repository.url + ".git");
 });
 
+test("tools/list describes every tool and every top-level input, including arrays", async () => {
+  const { result } = await (await handle(post("tools/list"))).json();
+  const missing: string[] = [];
+  for (const tool of result.tools) {
+    if (!tool.description?.trim()) missing.push(tool.name);
+    const properties: Record<string, { description?: string }> = tool.inputSchema.properties ?? {};
+    for (const [key, input] of Object.entries(properties)) {
+      if (!input.description?.trim()) missing.push(`${tool.name}.${key}`);
+    }
+  }
+  assert.deepEqual(missing, [], "Missing descriptions in the published tool list");
+});
+
 test("initialize is stateless and tool calls return a JSON page", async () => {
   const res = await handle(post("initialize", {
     protocolVersion: "2025-06-18", capabilities: {}, clientInfo: identity,
