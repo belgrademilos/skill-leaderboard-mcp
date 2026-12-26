@@ -7,12 +7,12 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.5.0";
 const site = "https://www.skillleaderboard.com";
 const limits = { maxRequestBodySize: 16_384 };
 
 const inputSchema = z.strictObject({
-  q: z.string().max(200).optional().describe("Search terms such as 'code review'. Spaces, hyphens and underscores match alike. Omit to browse."),
+  q: z.string().max(200).optional().describe("Search terms such as 'code review'. Spaces, hyphens and underscores match alike. Omit to browse. For a task, use recommend_skills."),
   repo: z.string().trim().min(1).max(200).optional().describe("Exact owner/repository."),
   category: z.string().trim().min(1).max(100).optional().describe("Primary or secondary category, e.g. Code Quality."),
   agent: z.string().trim().min(1).max(80).optional().describe("Supported agent, e.g. Codex."),
@@ -28,8 +28,8 @@ const skillSchema = inputSchema.extend({
 });
 
 const tools = {
-  search_repositories: "Find agent skill repositories by name, description or category. Returns leaderboard rank, stars, recent changes and compatible agents in rank order by default.",
-  search_skills: "Find individual agent skills by name, repository or file path. Exact skill names rank first by default. Returns the repository, skill name, path and upstream GitHub URL, without file contents.",
+  search_repositories: "Find agent skill repositories by name, description or category. Returns leaderboard rank, stars, recent changes and documented agent support. Cite pageUrl with snapshotDate.",
+  search_skills: "Find individual agent skills by name, repository or file path. Exact skill names rank first by default. Use the returned id for comparisons and details. Cite pageUrl with snapshotDate.",
 };
 
 export type SearchParams = Omit<z.infer<typeof skillSchema>, "format" | "q"> & { q: string };
@@ -40,22 +40,50 @@ export type SearchPage = {
   offset: number;
   data: readonly unknown[];
 };
-export type Catalog = Record<keyof typeof tools, (params: SearchParams) => Promise<SearchPage>>;
+const id = z.string().min(1).max(1300).describe("Exact id from search_skills or recommend_skills");
+const agent = z.string().trim().min(1).max(80).optional().describe("Documented agent, e.g. Codex");
+const format = z.enum(["full", "compact"]).describe("Use compact for a shorter response");
+export const discoverySchemas = {
+  recommend_skills: z.strictObject({
+    task: z.string().trim().min(1).max(300).describe("Describe the task without sensitive information"),
+    agent, format: format.default("full"), limit: z.number().int().min(1).max(10).default(5),
+  }),
+  compare_skills: z.strictObject({
+    ids: z.array(id).min(2).max(5).refine(ids => new Set(ids).size === ids.length, "Use distinct skill IDs"),
+    agent, format: format.optional(),
+  }),
+  get_skill: z.strictObject({ id, agent }),
+};
+const discoveryDescriptions = {
+  recommend_skills: "Find relevant skills for a task by name and published description. Optionally filter by documented agent. Relevance does not measure quality. Cite pageUrl with snapshotDate.",
+  compare_skills: "Compare two to five distinct skill IDs in order. Use compact to see differences in setup, license, token counts and repository metrics. Missing evidence is unknown.",
+  get_skill: "Look up one exact skill ID for source links, dependencies and available setup evidence. Check installation status before suggesting steps.",
+};
+export const discoveryPage = z.looseObject({
+  snapshotDate: z.string(), scope: z.string(), missing: z.array(z.string()),
+  data: z.array(z.looseObject({ id: z.string(), repo: z.string(), pageUrl: z.string() })),
+});
+export type DiscoveryTool = keyof typeof discoverySchemas;
+export type DiscoveryParams = z.infer<(typeof discoverySchemas)[DiscoveryTool]>;
+export type DiscoveryPage = z.infer<typeof discoveryPage>;
+export type Catalog = Record<keyof typeof tools, (params: SearchParams) => Promise<SearchPage>> & {
+  discover: (params: DiscoveryParams) => Promise<DiscoveryPage>;
+};
 
 const outputSchema = z.object({
   snapshotDate: z.string(),
   total: z.number().int().nonnegative(),
   limit: z.number().int().positive(),
   offset: z.number().int().nonnegative(),
-  data: z.array(z.looseObject({ repo: z.string() })),
+  data: z.array(z.looseObject({ repo: z.string(), pageUrl: z.string() })),
 });
 
-function compact(name: keyof Catalog, page: SearchPage, params: SearchParams) {
+function compact(name: keyof typeof tools, page: SearchPage, params: SearchParams) {
   const data = page.data.map(row => {
-    const { repo, rank, category, stars, stars7d, delta7dPct, description, compatibleAgents, name: skill, url, tokenCount } = row as Record<string, unknown>;
+    const { repo, pageUrl, id, rank, category, stars, stars7d, delta7dPct, description, compatibleAgents, name: skill, url, tokenCount } = row as Record<string, unknown>;
     return name === "search_repositories"
-      ? { repo, rank, category, stars, stars7d, description, compatibleAgents, ...(params.sort === "trending" && { delta7dPct }) }
-      : { repo, name: skill, url, tokenCount, ...(params.details && { description }),
+      ? { repo, pageUrl, rank, category, stars, stars7d, description, compatibleAgents, ...(params.sort === "trending" && { delta7dPct }) }
+      : { repo, pageUrl, id, name: skill, url, tokenCount, ...(params.details && { description }),
           ...((params.details || params.sort) && { stars7d, delta7dPct }) };
   });
   return { ...page, data };
@@ -81,6 +109,29 @@ export function createServer(catalog: Catalog) {
         const page = await catalog[name](params);
         const result = format === "compact" ? compact(name, page, params) : page;
         return { structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Published catalog unavailable. Please retry later." }],
+        };
+      }
+    });
+  }
+  for (const name of Object.keys(discoverySchemas) as DiscoveryTool[]) {
+    const schema = discoverySchemas[name];
+    server.registerTool(name, {
+      description: discoveryDescriptions[name],
+      inputSchema: schema,
+      outputSchema: discoveryPage,
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    }, async (input: unknown) => {
+      try {
+        const result = discoveryPage.parse(await catalog.discover(schema.parse(input)));
+        return {
+          structuredContent: result,
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
+          isError: result.missing.length > 0,
+        };
       } catch {
         return {
           isError: true,
