@@ -1,20 +1,25 @@
 {
   "name": "@belgrademilos/skill-leaderboard-mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Read-only Model Context Protocol server for Skill Leaderboard repositories and agent skills.",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "homepage": "https://www.skillleaderboard.com/developers",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/belgrademilos/skill-leaderboard-mcp.git"
   },
-  "exports": { ".": "./src/server.ts" },
+  "exports": {
+    ".": "./src/server.ts"
+  },
   "scripts": {
     "start": "node --import tsx src/stdio.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
+    "contract:record": "node --import tsx test/contract.ts --record-contract",
     "test:live": "node --import tsx --test test/live.ts"
   },
   "dependencies": {
