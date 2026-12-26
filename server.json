@@ -3,7 +3,7 @@
   "name": "com.skillleaderboard.www/skill-leaderboard",
   "title": "Skill Leaderboard",
   "description": "Find and compare agent skills by task, check setup and track GitHub rankings. No API key needed.",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "websiteUrl": "https://www.skillleaderboard.com/developers",
   "remotes": [
     {
