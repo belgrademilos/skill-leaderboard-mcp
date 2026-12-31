@@ -1,0 +1,18 @@
+week_ending,repo,growth_rank,category,start,end,net,growth_pct,estimated,map_net_rank,both_top_tens
+2026-12-27,Leonxlnx/cinetic,1,Media,6043,14045,8002,132.42,false,1,true
+2026-12-27,TiElixir/blender-anything,2,Design,1354,2495,1141,84.27,false,41,false
+2026-12-27,PopostAI/popost,3,Marketing,6697,11945,5248,78.36,false,3,true
+2026-12-27,doorlessai/explainer-video,4,Media,4166,6929,2763,66.32,false,12,false
+2026-12-27,AgentPhone-AI/skills,5,Developer Tooling,742,1199,457,61.59,false,81,false
+2026-12-27,crispens/fanqiecli,6,Docs,604,974,370,61.26,true,94,false
+2026-12-27,cayden970207/nb3-pixel-craft,7,Gaming,1281,1899,618,48.24,false,66,false
+2026-12-27,lonely-dance-lab/viral-topic-distill,8,Marketing,531,741,210,39.55,true,143,false
+2026-12-27,zhenbai123/GPT-code-video-skills,9,Media,1206,1669,463,38.39,false,79,false
+2026-12-27,google-gemini/demolab,10,Developer Tooling,8121,11034,2913,35.87,false,8,true
+2026-12-27,MengTo/Skills,19,Design,11472,14282,2810,24.49,false,10,false
+2026-12-27,sickn33/agentic-awesome-skills,94,Skill Management,52445,55324,2879,5.49,false,9,false
+2026-12-27,nextlevelbuilder/ui-ux-pro-max-skill,109,Design,165878,173551,7673,4.63,false,2,false
+2026-12-27,heygen-com/hyperframes,140,Media,110801,114733,3932,3.55,false,5,false
+2026-12-27,DietrichGebert/ponytail,265,Code Quality,216944,220309,3365,1.55,false,6,false
+2026-12-27,mattpocock/skills,298,Software Engineering,353481,358314,4833,1.37,false,4,false
+2026-12-27,obra/superpowers,376,Software Engineering,341103,344319,3216,0.94,false,7,false
