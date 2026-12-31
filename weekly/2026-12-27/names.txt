@@ -1,0 +1,10 @@
+Leonxlnx/cinetic
+TiElixir/blender-anything
+PopostAI/popost
+doorlessai/explainer-video
+AgentPhone-AI/skills
+crispens/fanqiecli
+cayden970207/nb3-pixel-craft
+lonely-dance-lab/viral-topic-distill
+zhenbai123/GPT-code-video-skills
+google-gemini/demolab

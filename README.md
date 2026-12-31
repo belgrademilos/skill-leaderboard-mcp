@@ -67,6 +67,19 @@ Skill searches prioritize exact names, partial names, then repository and path m
 
 For example, call `search_skills` with `{"q":"accessibility","limit":3}`. The result is a JSON page with `snapshotDate`, `total`, `limit`, `offset` and `data`. The server returns links and metadata. It never downloads, installs or executes skill files.
 
+### Two ways to rank the same week
+
+In the [December 20–27, 2026 edition](weekly/2026-12-27/), only three of the 211 repositories on the [star map](https://www.skillleaderboard.com/weekly/2026-12-27?utm_source=github&utm_medium=referral&utm_campaign=risers_2026_w52&utm_content=mcp_readme#map) ranked in the top ten for both percentage growth and net stars gained. The same three qualified after excluding five estimated starting counts.
+
+To compare the latest seven days, call `search_repositories` twice.
+
+| Order | Arguments |
+| --- | --- |
+| Percentage growth in GitHub stars | `{"sort":"trending","limit":10}` |
+| Net GitHub stars gained | `{"sort":"stars7d","limit":10}` |
+
+Check that both responses have the same `snapshotDate`, then compare the `repo` names in `data`. Use the order of results for weekly positions. The `rank` field gives the overall leaderboard position. Live searches cover the current catalog. To reproduce the December comparison on the same 211 repositories, [run the offline example](weekly/2026-12-27/CITATION.md#reproduce).
+
 ## Run locally over stdio
 
 Use Node.js 22 or newer and npm.
